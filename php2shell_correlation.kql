@@ -1,0 +1,20 @@
+// PHP2Shell (CVE-2026-109618 / CVE-2026-109619) webshell drop correlation
+// MITRE ATT&CK: T1190, T1505.003
+// Write-up: https://aneeshsecurity.dev/research/php2shell.html
+// Query 6: correlation rule. A web server process spawning a shell AND
+// a new .php file in a web folder on the same host within 30 minutes.
+let ShellSpawn = DeviceProcessEvents
+| where InitiatingProcessFileName startswith "php-fpm"
+    or InitiatingProcessFileName in~ ("apache2", "httpd")
+| where FileName in~ ("sh", "bash", "dash", "curl", "wget")
+| project DeviceName, ShellTime = Timestamp, ProcessCommandLine;
+let PhpDrop = DeviceFileEvents
+| where ActionType == "FileCreated" and FileName endswith ".php"
+| where FolderPath has_any ("/var/www/", "/uploads/", "/public_html/")
+| where InitiatingProcessAccountName in~ ("www-data", "apache", "nginx")
+| project DeviceName, DropTime = Timestamp, FilePath = strcat(FolderPath, FileName);
+ShellSpawn
+| join kind=inner PhpDrop on DeviceName
+| where abs(datetime_diff('minute', DropTime, ShellTime)) <= 30
+| summarize FirstSeen = min(ShellTime), Files = make_set(FilePath),
+            Commands = make_set(ProcessCommandLine, 5) by DeviceName

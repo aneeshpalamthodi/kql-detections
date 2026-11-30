@@ -1,0 +1,15 @@
+// Privileged account on the VPN from an IP it has never used
+// MITRE ATT&CK: T1078 Valid Accounts, T1133 External Remote Services
+// Write-up: https://aneeshsecurity.dev/research/medibank.html
+// Needs a Sentinel watchlist named PrivilegedAccounts (SearchKey = username)
+let admins = _GetWatchlist('PrivilegedAccounts') | project SearchKey;
+let knownIPs = CommonSecurityLog
+| where TimeGenerated between (ago(30d) .. ago(1d))
+| where DeviceProduct has "GlobalProtect" or Activity has "GLOBALPROTECT"
+| distinct SourceUserName, SourceIP;
+CommonSecurityLog
+| where TimeGenerated > ago(1d)
+| where DeviceProduct has "GlobalProtect" or Activity has "GLOBALPROTECT"
+| where SourceUserName in~ (admins)
+| join kind=leftanti knownIPs on SourceUserName, SourceIP
+| project TimeGenerated, SourceUserName, SourceIP, DeviceName

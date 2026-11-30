@@ -1,0 +1,10 @@
+// MITRE ATT&CK: T1041 Exfiltration Over C2 Channel
+// Write-up: https://aneeshsecurity.dev/research/medibank.html
+// Internal hosts sending 10x their usual daily volume to the internet
+CommonSecurityLog
+| where TimeGenerated > ago(15d) and Activity == "TRAFFIC"
+| where not(ipv4_is_private(DestinationIP))
+| summarize SentGB = sum(SentBytes) / 1e9 by SourceIP, Day = startofday(TimeGenerated)
+| summarize Today = sumif(SentGB, Day == startofday(now())),
+            Baseline = avgif(SentGB, Day < startofday(now())) by SourceIP
+| where Today > 5 and Today > Baseline * 10
